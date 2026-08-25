@@ -110,6 +110,13 @@ def calculate_gpu_bandwidth(gpu_index: int = 0):
         # NVML_ERROR_NOT_SUPPORTED (and the reported bus width is 0).
         # Use the platform's known memory bandwidth instead.
         return 273.0
+    if (major, minor) == (8, 7):
+        # Jetson AGX Orin (sm_87): unified LPDDR5 memory shared with the
+        # CPU and no discrete memory-clock domain, so both
+        # nvmlDeviceGetMemoryBusWidth and NVML_CLOCK_MEM raise
+        # NVML_ERROR_NOT_SUPPORTED, same class of issue as GB10 above.
+        # Use the platform's known memory bandwidth instead.
+        return 204.8  # AGX Orin 64 GB theoretical peak GB/s
     gpu_name = pynvml.nvmlDeviceGetName(handle)
     try:
         bus_width = pynvml.nvmlDeviceGetMemoryBusWidth(handle)
@@ -135,7 +142,13 @@ def estimate_tensorcore_max_tops(gpu_index: int = 0):
     handle = pynvml.nvmlDeviceGetHandleByIndex(gpu_index)
     major, minor = pynvml.nvmlDeviceGetCudaComputeCapability(handle)
     sm_version = major * 10 + minor
-    max_clock_mhz = pynvml.nvmlDeviceGetMaxClockInfo(handle, pynvml.NVML_CLOCK_SM)
+    try:
+        max_clock_mhz = pynvml.nvmlDeviceGetMaxClockInfo(handle, pynvml.NVML_CLOCK_SM)
+    except pynvml.NVMLError_NotSupported:
+        # Jetson/Tegra don't expose SM-clock queries through NVML (they
+        # raise NVML_ERROR_NOT_SUPPORTED). Fall back to torch-reported
+        # max clock (kHz), which works on these platforms.
+        max_clock_mhz = torch.cuda.get_device_properties(gpu_index).clock_rate / 1000
     sm_count = get_device_num_sms(gpu_index)
 
     ops_map = {
