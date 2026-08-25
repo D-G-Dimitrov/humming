@@ -4,6 +4,7 @@ On AGX Orin (uniform LPDDR5, no discrete memory-clock domain) NVML raises
 NVMLError_NotSupported for memory-bus-width, NVML_CLOCK_MEM and
 NVML_CLOCK_SM queries. These tests pin the expected non-crashing values.
 """
+
 import math
 
 import pytest
@@ -55,6 +56,7 @@ class FakeNVML:
 @pytest.fixture(autouse=True)
 def _orin_env(monkeypatch):
     monkeypatch.setattr(device, "pynvml", FakeNVML())
+
     # device.py reads torch-reported clocks on the SM-clock fallback:
     class Props:
         clock_rate = 1300000  # kHz -> 1300 MHz, real AGX Orin GPU max
